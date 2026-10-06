@@ -1,0 +1,27 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+data/
+*.db
+*.sqlite*
+celerybeat-schedule*
+.coverage
+htmlcov/
+
+# Local secrets, model weights, input photos and generated diagnostics
+.env.*
+!.env.example
+*.pem
+*.key
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+/photo.jpg
+/result*.png
+/result*.png.json
+/diagnostic*/
+/TREE.txt

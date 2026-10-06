@@ -1,0 +1,167 @@
+name: deepscene
+
+x-app: &app
+  env_file: .env
+  environment: &environment
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-deepscene}:${POSTGRES_PASSWORD:?Run bootstrap_env.py}@postgres:5432/${POSTGRES_DB:-deepscene}
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Run bootstrap_env.py}@redis:6379/0
+    CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?Run bootstrap_env.py}@redis:6379/1
+    SECRET_KEY: ${SECRET_KEY:?Run bootstrap_env.py}
+    STORAGE_ROOT: /data/storage
+    MODEL_CACHE_DIR: /data/models
+  init: true
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  volumes:
+    - storage:/data/storage
+    - models:/data/models
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-deepscene}
+      POSTGRES_DB: ${POSTGRES_DB:-deepscene}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bootstrap_env.py}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-bookworm
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run bootstrap_env.py}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Run bootstrap_env.py}
+    command:
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"'
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    build:
+      context: .
+      target: api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    build:
+      context: .
+      target: api
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
+      interval: 15s
+      timeout: 7s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    <<: *app
+    build:
+      context: .
+      target: worker
+      args:
+        PYTORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --pool=prefork
+      - --concurrency=1
+      - -Q
+      - generation
+      - --hostname=generation@%h
+    stop_grace_period: 60s
+    shm_size: 2gb
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  dispatcher:
+    <<: *app
+    build:
+      context: .
+      target: api
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --pool=prefork
+      - --concurrency=1
+      - -Q
+      - maintenance
+      - --hostname=dispatcher@%h
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  beat:
+    <<: *app
+    build:
+      context: .
+      target: api
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - beat
+      - --loglevel=INFO
+      - --schedule=/data/beat/schedule
+    volumes:
+      - beat:/data/beat
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  redis:
+  storage:
+  models:
+  beat:
