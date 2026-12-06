@@ -73,3 +73,22 @@ def test_settings_reject_unsafe_secrets_and_timing():
         Settings(_env_file=None, secret_key="a" * 48)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, secret_key="R9wq3BvXmTeY7Z1p6K2aLf8sHcDdU0nG", task_time_limit=60)
+
+
+def test_quality_profiles_are_validated_at_api_boundary():
+    from app.api.schemas import GenerateRequest
+    request = {"job_id": str(uuid4()), "prompt": "red mug"}
+    assert GenerateRequest(**request).guidance_scale == 5.0
+    assert GenerateRequest(**request, quality="detail", sampler="dpmpp_2m").quality == "detail"
+    for invalid in ({"quality": "unbounded"}, {"sampler": "unknown"}):
+        with pytest.raises(ValidationError):
+            GenerateRequest(**request, **invalid)
+def test_full_scene_contract_requires_unconditioned_canvas():
+    from uuid import uuid4
+    from pydantic import ValidationError
+    from app.api.schemas import GenerateRequest
+    request = {"job_id": uuid4(), "prompt": "a quiet kitchen", "mode": "full_scene"}
+    assert GenerateRequest(**request).mode == "full_scene"
+    for override in ({"strength": .5}, {"controlnet_conditioning_scale": 1}):
+        with pytest.raises(ValidationError):
+            GenerateRequest(**request, **override)

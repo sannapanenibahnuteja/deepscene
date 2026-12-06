@@ -227,18 +227,18 @@ def _finish(claim: Claim, keys: dict[str, str], metadata: dict) -> bool:
     return True
 
 
-def _fail(claim: Claim, *, timed_out: bool = False) -> None:
+def _fail(claim: Claim, *, timed_out: bool = False, permanent: bool = False, public_error: str | None = None) -> None:
     """Record only a public error category; prompts, paths and secrets stay private."""
     # Remove partial files before releasing the run token. A process killed during
     # cleanup still has a recoverable lease and attempt-directory identity.
     _cleanup_attempt(claim)
     now = utcnow()
-    retry = claim.attempts < get_settings().job_max_attempts
+    retry = not permanent and claim.attempts < get_settings().job_max_attempts
     with SessionLocal() as db:
         result = db.execute(
             update(Job).where(*_fence(claim, now)).values(
                 status="queued" if retry else "failed", stage="retrying" if retry else "failed",
-                error=PUBLIC_TIMEOUT if timed_out else PUBLIC_FAILURE,
+                error=public_error or (PUBLIC_TIMEOUT if timed_out else PUBLIC_FAILURE),
                 task_id=None, run_token=None, lease_expires_at=None, queued_at=now,
                 completed_at=None if retry else now, updated_at=now,
             ).execution_options(synchronize_session=False)
@@ -302,8 +302,10 @@ def process_job(job_id: str) -> None:
         logger.warning("Job soft time limit exceeded", extra={"job_id": job_id})
         _fail(claim, timed_out=True)
     except Exception as exc:
+        from app.services.errors import InferenceInputError
         logger.error("Job processing failed (%s)", type(exc).__name__, extra={"job_id": job_id})
-        _fail(claim)
+        permanent = isinstance(exc, InferenceInputError)
+        _fail(claim, permanent=permanent, public_error=str(exc) if permanent else None)
     finally:
         if not completed:
             _cleanup_attempt(claim)

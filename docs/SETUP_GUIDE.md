@@ -1,7 +1,14 @@
 # DeepScene setup guide
 
-DeepScene is a backend API. It runs image generation in a worker and provides an
-interactive API page at http://localhost:8000/docs. A separate frontend is not included.
+DeepScene runs image generation in a local worker and provides a Windows desktop
+frontend plus an interactive API at http://localhost:8000/docs. Existing installations
+can follow [Gallery Studio](GALLERY_STUDIO.md); new installations need the setup below.
+
+Gallery Studio has three workflows: AI object insertion, full-scene AI generation
+without an uploaded photo, and imported GLB object rendering with Blender Cycles.
+The first two use Docker and cached models. The 3D workflow uses a separate local
+Blender installation and does not need Docker or an account. See the gallery guide
+for portable Blender setup, the included sample mug, and camera/light controls.
 
 ## Requirements
 
@@ -55,9 +62,22 @@ Compose starts PostgreSQL, Redis, database migrations, the API, generation and
 maintenance workers, and the scheduler. The migration container normally exits
 successfully; it does not need to remain running.
 
-The first build downloads large dependencies. The first generation also downloads
-model weights unless they have already been cached. Do not expect the first run
-to finish as quickly as later runs.
+The first build downloads large dependencies. Populate the model cache explicitly
+while connected, before using the offline launcher:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml run --rm -e HF_HUB_OFFLINE=0 -e TRANSFORMERS_OFFLINE=0 worker python scripts/download_models.py --download
+```
+
+Then launch the internet-isolated configuration:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.offline.yml up -d --no-build --pull never --force-recreate
+```
+
+Missing model files produce an actionable error. Normal generation does not
+silently download weights. Build the Windows EXE using the instructions in
+[Desktop](DESKTOP.md), or use an already-built EXE with this configured backend.
 
 ## Check the installation
 
@@ -119,12 +139,13 @@ using the same Compose files as startup. Key settings:
 | --- | --- |
 | `GENERATION_MAX_SIDE` | Working image resolution; try 512 to reduce memory demand. The final image returns to the original dimensions. |
 | `ENABLE_CPU_OFFLOAD` | Reduce GPU memory use by moving model components to CPU. |
-| `MODEL_LOCAL_FILES_ONLY` | Enable only after all required model files are cached. |
+| `MODEL_LOCAL_FILES_ONLY` | Defaults to true; normal inference uses cached files only. |
 | `HF_TOKEN` | Optional token for a replacement checkpoint requiring authentication. |
 | `INPAINT_MODEL_ID`, `INPAINT_VARIANT` | SDXL inpainting model and checkpoint filename variant; see README before changing. |
 
-The checked-in example uses a maximum working side of 1024; the recent local
-GPU examples were tested at 512. Higher resolution uses more resources.
+The checked-in example uses a maximum working side of 1024. Studio 2 offers
+512/768/1024 profiles bounded by this setting. Its tested Fine detail preset uses
+1024, 28 steps and DPM++ 2M Karras. Higher resolution uses more resources.
 
 ## Troubleshooting
 

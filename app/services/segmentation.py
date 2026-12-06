@@ -74,7 +74,7 @@ class SegmentationService:
         from transformers import Sam2Model, Sam2Processor
 
         options = self.runtime.pretrained_options()
-        model_id = self.runtime.settings.sam2_model_id
+        model_id = self.runtime.model_path(self.runtime.settings.sam2_model_id)
         self.processor = Sam2Processor.from_pretrained(model_id, **options)
         self.model = Sam2Model.from_pretrained(
             model_id, torch_dtype=self.runtime.dtype, use_safetensors=True, **options
@@ -85,6 +85,8 @@ class SegmentationService:
         image: Image.Image,
         checkpoint: Callable[[], None] | None = None,
         box: tuple[int, int, int, int] | None = None,
+        points: list[list[float]] | None = None,
+        labels: list[int] | None = None,
     ) -> SegmentationResult:
         import torch
 
@@ -93,6 +95,8 @@ class SegmentationService:
         candidates: list[Segment] = []
         if box is not None:
             prompts = {"input_boxes": [[list(box)]]}
+            if points:
+                prompts.update(input_points=[[points]], input_labels=[[labels or [1] * len(points)]])
         else:
             # 36 independent point prompts cover the scene; this is unsupervised
             # segmentation and deliberately makes no semantic class claims.

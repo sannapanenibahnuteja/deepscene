@@ -4,6 +4,14 @@ Python 3.12 backend for context-aware object insertion: FastAPI, PostgreSQL, Red
 Celery, SAM2, Depth Anything V2, SDXL depth ControlNet, and RealVisXL inpainting.
 The production inference path uses real model weights; it has no synthetic mode.
 
+Windows users: [Gallery Studio quick start and controls](docs/GALLERY_STUDIO.md).
+The native frontend is built as `dist/DeepScene-Gallery.exe`; it uses the local
+Docker backend and cached models. It is not a standalone model installer.
+
+Gallery Studio includes object insertion, **Full scene** generation from a prompt
+without a photo, and a separate **3D render** mode for imported GLB objects using
+local Blender Cycles path tracing. See the gallery guide for setup and limitations.
+
 Start with the [setup guide](docs/SETUP_GUIDE.md), then follow the
 [user manual](docs/USER_MANUAL.md) for prompts, placement, downloads, and troubleshooting.
 

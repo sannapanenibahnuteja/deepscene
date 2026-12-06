@@ -16,6 +16,21 @@ from app.services.runtime import InferenceRuntime
 logger = logging.getLogger(__name__)
 
 
+def context_box(size: tuple[int, int], mask: np.ndarray) -> tuple[int, int, int, int]:
+    """Zoom small selections without losing their immediate scene context."""
+    width, height = size
+    ys, xs = np.where(mask)
+    if not len(xs):
+        raise ValueError("Cannot crop an empty placement")
+    extent = max(int(xs.max()-xs.min()+1), int(ys.max()-ys.min()+1))
+    side = min(min(size), max(256, int(extent * 2)))
+    if extent > side or side >= min(size) * .85:
+        return (0, 0, width, height)
+    left = max(0, min(width-side, int((xs.min()+xs.max()+1-side)/2)))
+    top = max(0, min(height-side, int((ys.min()+ys.max()+1-side)/2)))
+    return left, top, left+side, top+side
+
+
 class GenerationService:
     def __init__(self, runtime: InferenceRuntime) -> None:
         self.runtime = runtime
@@ -39,7 +54,7 @@ class GenerationService:
         extra = {}
         if use_controlnet:
             controlnet = ControlNetModel.from_pretrained(
-                self.runtime.settings.controlnet_model_id,
+                self.runtime.model_path(self.runtime.settings.controlnet_model_id),
                 torch_dtype=self.runtime.dtype,
                 variant=self.runtime.settings.controlnet_variant or None,
                 use_safetensors=True,
@@ -50,7 +65,7 @@ class GenerationService:
             extra["controlnet"] = controlnet
             pipeline_class = StableDiffusionXLControlNetInpaintPipeline
         self.pipeline = pipeline_class.from_pretrained(
-            self.runtime.settings.inpaint_model_id,
+            self.runtime.model_path(self.runtime.settings.inpaint_model_id),
             **extra,
             torch_dtype=self.runtime.dtype,
             variant=self.runtime.settings.inpaint_variant or None,
@@ -84,6 +99,16 @@ class GenerationService:
             raise ValueError("Generation requires a nonempty mask matching the image")
         if image.width % 8 or image.height % 8:
             raise ValueError("Generation image dimensions must be multiples of eight")
+        full_image = image
+        crop = context_box(image.size, mask)
+        if crop != (0, 0, image.width, image.height):
+            left, top, right, bottom = crop
+            inference_side = max(image.size)
+            image = image.crop(crop).resize((inference_side, inference_side), Image.Resampling.LANCZOS)
+            mask = np.asarray(Image.fromarray(mask[top:bottom, left:right]).resize(image.size, Image.Resampling.NEAREST), dtype=bool)
+            scene_tensor = torch.nn.functional.interpolate(
+                scene_tensor[:, :, top:bottom, left:right], size=(image.height, image.width), mode="bilinear", align_corners=False,
+            )
         seed = int(params["seed"])
         strength = float(params.get("strength", 1.0))
         # The source depth describes the empty surface, not the requested object.
@@ -91,6 +116,12 @@ class GenerationService:
         # Keep depth conditioning opt-in until a target-object depth map is supplied.
         control_scale = float(params.get("controlnet_conditioning_scale", 0.0))
         self.load(use_controlnet=control_scale > 0)
+        if params.get("sampler") == "dpmpp_2m":
+            from diffusers import DPMSolverMultistepScheduler
+            self.pipeline.scheduler = DPMSolverMultistepScheduler.from_config(
+                self.pipeline.scheduler.config, algorithm_type="dpmsolver++", solver_order=2,
+                use_karras_sigmas=True,
+            )
         requested_steps = int(params.get("steps", 30))
         # Diffusers floors steps * strength. Ensure legal API combinations such
         # as one step with strength 0.5 still execute one denoising step.
@@ -114,15 +145,20 @@ class GenerationService:
                 "control_guidance_end": 0.8,
             }
         with torch.inference_mode():
+            photographic_context = (
+                ", realistic photograph, coherent composition, natural lighting, realistic materials and perspective"
+                if params.get("mode") == "full_scene" else
+                ", realistic photograph, natural material texture, matching the scene perspective and illumination, realistic contact shadow"
+            )
             result = self.pipeline(
-                prompt=str(params["prompt"]),
-                negative_prompt=str(params.get("negative_prompt", "")),
+                prompt=str(params["prompt"]) + photographic_context + str(params.get("lighting_prompt", "")),
+                negative_prompt=str(params.get("negative_prompt", "")) + ", illustration, cartoon, 3d render, floating object, cutout, halo, distorted geometry, watermark",
                 image=image.convert("RGB"),
                 mask_image=Image.fromarray(np.where(mask, 255, 0).astype(np.uint8)),
                 width=image.width,
                 height=image.height,
                 strength=strength,
-                guidance_scale=float(params.get("guidance_scale", 7.0)),
+                guidance_scale=float(params.get("guidance_scale", 5.0)),
                 num_inference_steps=actual_steps,
                 generator=generator,
                 **control_args,
@@ -130,6 +166,7 @@ class GenerationService:
                 callback_on_step_end_tensor_inputs=["latents"],
             ).images[0]
         self.last_metadata = {
+            "mode": params.get("mode", "insert"),
             "pipeline": type(self.pipeline).__name__,
             "controlnet_enabled": self.controlnet_enabled,
             "inpaint_model": self.runtime.settings.inpaint_model_id,
@@ -138,6 +175,7 @@ class GenerationService:
             "controlnet_variant": self.runtime.settings.controlnet_variant or None,
             "control_adapter": "depth channel repeated RGB; segmentation controls occlusion, lighting controls postprocessing",
             "seed": seed,
+            "guidance_scale": float(params.get("guidance_scale", 5.0)),
             "requested_steps": requested_steps,
             "scheduler_steps": actual_steps,
             "denoising_steps": effective_steps,
@@ -145,7 +183,14 @@ class GenerationService:
             "controlnet_conditioning_scale": control_scale,
             "device": self.runtime.device,
             "dtype": str(self.runtime.dtype),
+            "context_crop": list(crop),
+            "inference_size": list(image.size),
+            "sampler": params.get("sampler", "checkpoint"),
         }
+        if crop != (0, 0, full_image.width, full_image.height):
+            restored = full_image.copy()
+            restored.paste(result.resize((crop[2]-crop[0], crop[3]-crop[1]), Image.Resampling.LANCZOS), (crop[0], crop[1]))
+            result = restored
         return result.convert("RGB")
 
     def unload(self) -> None:

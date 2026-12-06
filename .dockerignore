@@ -11,3 +11,17 @@ tests
 *.sqlite*
 *.zip
 SOURCE_CODE.md
+tools
+dist
+build
+scenes
+photo.jpg
+result*.png
+result*.png.json
+test-*.png
+test-*.pn
+test-*.png.json
+test-*.pn.json
+diagnostic*
+*.pem
+*.key

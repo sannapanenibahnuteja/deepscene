@@ -1,0 +1,19 @@
+# AI workers have no internet route. API's bridge exposes only a loopback port.
+services:
+  api:
+    networks:
+      - default
+      - desktop
+  worker:
+    environment:
+      MODEL_LOCAL_FILES_ONLY: "true"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+networks:
+  desktop:
+    name: deepscene_desktop
+    driver: bridge
+  default:
+    name: deepscene_offline
+    internal: true

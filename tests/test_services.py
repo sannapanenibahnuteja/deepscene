@@ -115,8 +115,9 @@ def test_generation_loader_selects_existing_fp16_checkpoint_filenames(settings, 
     monkeypatch.setattr(ControlNetModel, "from_pretrained", load_control)
     monkeypatch.setattr(StableDiffusionXLControlNetInpaintPipeline, "from_pretrained", load_pipeline)
     runtime = InferenceRuntime(settings.model_copy(update={"device": "cpu"}))
+    monkeypatch.setattr(runtime, "model_path", lambda model_id: model_id)
     service = GenerationService(runtime)
-    service.load()
+    service.load(use_controlnet=True)
     assert calls["control"][1]["variant"] == "fp16"
     assert calls["inpaint"][1]["variant"] == "fp16"
     assert calls["inpaint"][1]["torch_dtype"] == torch.float32
@@ -368,10 +369,11 @@ def test_generation_low_steps_strength_still_runs_and_passes_three_channels(sett
         return SimpleNamespace(images=[kwargs["image"]])
 
     service.pipeline = fake_pipeline
+    service.controlnet_enabled = True
     image = Image.new("RGB", (32, 32), "gray")
     fused = fuse_cues(np.zeros((32, 32)), np.zeros((32, 32)), np.zeros((32, 32, 3)))
     events = []
-    service.generate(image, np.ones((32, 32), bool), fused, {"prompt": "a vase", "seed": 2, "steps": 1, "strength": 0.1}, lambda *item: events.append(item))
+    service.generate(image, np.ones((32, 32), bool), fused, {"prompt": "a vase", "seed": 2, "steps": 1, "strength": 0.1, "controlnet_conditioning_scale": .5}, lambda *item: events.append(item))
     assert captured["num_inference_steps"] == 10
     assert captured["control_image"].mode == "RGB"
     assert service.last_metadata["denoising_steps"] == 1
@@ -399,7 +401,16 @@ def test_pipeline_contract_runs_cv_and_keeps_background_exact(settings, monkeypa
     original = Image.new("RGB", (width, height), (90, 110, 120))
     scene = SegmentationResult(np.zeros((height, width), np.float32), [], {"count": 0})
     depth = DepthResult(np.zeros((height, width), np.float32), Image.new("I;16", original.size), {"convention": "inverse depth"})
-    monkeypatch.setattr(pipeline.segmentation, "analyze", lambda *args, **kwargs: scene)
+    scene_calls = []
+    def segment(image, **kwargs):
+        if kwargs.get("box") is None:
+            scene_calls.append(image)
+            return scene
+        # The model boundary returns a detected object. Missing detections are
+        # deliberately rejected by the production pipeline, not manufactured.
+        mask = np.asarray(image)[..., 0] > 180
+        return SegmentationResult(mask.astype(np.float32), [Segment(mask, .95)], {})
+    monkeypatch.setattr(pipeline.segmentation, "analyze", segment)
     monkeypatch.setattr(pipeline.depth, "analyze", lambda *args: depth)
 
     def generated(image, mask, fused, params, progress):
@@ -421,3 +432,7 @@ def test_pipeline_contract_runs_cv_and_keeps_background_exact(settings, monkeypa
     assert result.depth.mode == "I;16"
     assert events[-1] == ("finalizing", 95)
     json.dumps(result.metadata, allow_nan=False)
+    again = pipeline.run(original, params, lambda *event: None)
+    assert len(scene_calls) == 1
+    assert again.metadata["scene_cache_hit"]
+    assert np.array_equal(np.asarray(result.image), np.asarray(again.image))

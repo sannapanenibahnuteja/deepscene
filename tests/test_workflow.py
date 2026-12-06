@@ -1,6 +1,7 @@
 """HTTP-to-worker integration with neural inference replaced only at its boundary."""
 
 import io
+import pytest
 from types import SimpleNamespace
 
 from PIL import Image
@@ -8,8 +9,9 @@ from PIL import Image
 from app.workers import tasks
 
 
+@pytest.mark.parametrize("mode", ["insert", "full_scene"])
 def test_upload_queue_worker_poll_download_and_delete(
-    client, auth_headers, session_factory, storage, queued_jobs, monkeypatch
+    client, auth_headers, session_factory, storage, queued_jobs, monkeypatch, mode
 ):
     monkeypatch.setattr(tasks, "SessionLocal", session_factory)
     monkeypatch.setattr(tasks, "get_storage", lambda: storage)
@@ -27,6 +29,7 @@ def test_upload_queue_worker_poll_download_and_delete(
         def run(self, image, params, progress):
             assert params["prompt"] == "a blue cube"
             assert params["seed"] == 42
+            assert params["mode"] == mode
             progress("generation", 70)
             return SimpleNamespace(
                 image=Image.new("RGB", image.size, "blue"),
@@ -40,7 +43,7 @@ def test_upload_queue_worker_poll_download_and_delete(
     queued = client.post(
         "/image/generate",
         headers=auth_headers,
-        json={"job_id": job_id, "prompt": "a blue cube", "seed": 42},
+        json={"job_id": job_id, "prompt": "a blue cube", "seed": 42, "mode": mode},
     )
     assert queued.status_code == 202
     assert queued_jobs == [job_id]

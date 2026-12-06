@@ -40,7 +40,7 @@ class DepthService:
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
         options = self.runtime.pretrained_options()
-        model_id = self.runtime.settings.depth_model_id
+        model_id = self.runtime.model_path(self.runtime.settings.depth_model_id)
         self.processor = AutoImageProcessor.from_pretrained(model_id, **options)
         self.model = AutoModelForDepthEstimation.from_pretrained(
             model_id, torch_dtype=self.runtime.dtype, use_safetensors=True, **options

@@ -65,10 +65,13 @@ class Placement(StrictModel):
 
 class GenerateRequest(StrictModel):
     job_id: UUID
+    mode: Literal["insert", "full_scene"] = "insert"
     prompt: str = Field(min_length=1, max_length=2000)
     negative_prompt: str = Field(default="", max_length=2000)
-    guidance_scale: float = Field(default=7.0, ge=0, le=20)
+    guidance_scale: float = Field(default=5.0, ge=0, le=20)
     steps: int = Field(default=30, ge=1, le=100)
+    quality: Literal["draft", "balanced", "detail"] = "balanced"
+    sampler: Literal["checkpoint", "dpmpp_2m"] = "checkpoint"
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
     placement: Placement = Field(default_factory=Placement)
     strength: float = Field(default=1.0, ge=0.1, le=1)
@@ -84,6 +87,12 @@ class GenerateRequest(StrictModel):
         if not value:
             raise ValueError("prompt must contain non-whitespace characters")
         return value
+
+    @model_validator(mode="after")
+    def validate_full_scene(self) -> "GenerateRequest":
+        if self.mode == "full_scene" and (self.strength != 1 or self.controlnet_conditioning_scale != 0):
+            raise ValueError("full_scene requires strength=1 and controlnet_conditioning_scale=0; source pixels are not used")
+        return self
 
 
 JobStatus = Literal["awaiting_input", "queued", "running", "completed", "failed", "cancelled"]

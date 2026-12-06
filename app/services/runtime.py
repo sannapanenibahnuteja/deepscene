@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -45,6 +46,20 @@ class InferenceRuntime:
             "token": self.settings.hf_token or None,
             "local_files_only": self.settings.model_local_files_only,
         }
+
+    def model_path(self, model_id: str) -> str:
+        """Resolve cached snapshots first; local paths prevent metadata HTTP calls."""
+        from huggingface_hub import snapshot_download
+        from app.services.errors import ModelCacheError
+
+        if Path(model_id).is_dir():
+            return model_id
+        try:
+            return snapshot_download(repo_id=model_id, cache_dir=str(self.settings.model_cache_dir), local_files_only=True)
+        except (OSError, ValueError):
+            if self.settings.model_local_files_only:
+                raise ModelCacheError("Required model is not cached. Connect once and run scripts/download_models.py --download, then retry offline.") from None
+        return model_id
 
     def clear_memory(self) -> None:
         gc.collect()

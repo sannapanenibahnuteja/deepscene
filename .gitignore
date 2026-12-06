@@ -25,3 +25,13 @@ htmlcov/
 /result*.png.json
 /diagnostic*/
 /TREE.txt
+/dist/
+/build/
+/tools/
+/scenes/deepscene-result.png
+/scenes/deepscene-result.png.json
+*.spec
+/test-*.png
+/test-*.pn
+/test-*.png.json
+/test-*.pn.json

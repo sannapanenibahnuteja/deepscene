@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     enable_cpu_offload: bool = True
     model_cache_dir: Path = Path("data/models")
     hf_token: str | None = None
-    model_local_files_only: bool = False
+    model_local_files_only: bool = True
     torch_num_threads: int = Field(default=4, ge=1, le=128)
 
     @field_validator("secret_key")

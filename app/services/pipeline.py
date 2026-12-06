@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import secrets
+import hashlib
+from collections import OrderedDict
 import time
 import re
 from dataclasses import dataclass
@@ -21,6 +23,9 @@ from app.services.lighting import LightingService
 from app.services.runtime import InferenceRuntime
 from app.services.segmentation import SegmentationResult, SegmentationService
 from app.services.shadow import create_shadow
+from app.services.errors import InferenceInputError
+from app.services.foreground import foreground_seed, select_foreground
+from app.services.natural_blend import composite_object
 
 
 @dataclass
@@ -322,6 +327,71 @@ class ScenePipeline:
         self.depth = DepthService(self.runtime)
         self.lighting = LightingService()
         self.generation = GenerationService(self.runtime)
+        # Bounded CPU-only cache; no tensors/models are retained on the GPU.
+        self._scene_cache = OrderedDict()
+
+    def generate_scene(self, size, params, progress) -> PipelineResult:
+        """Generate a whole frame with cached SDXL and analyze the NEW image.
+
+        All pixels are masked and strength is 1. The uploaded image supplies only
+        canvas dimensions; its pixels, depth and lighting never guide generation.
+        This intentionally bypasses insertion masks and foreground extraction.
+        """
+        started = time.perf_counter()
+        settings = dict(params)
+        settings.update(mode="full_scene", strength=1.0, controlnet_conditioning_scale=0.0)
+        settings["seed"] = settings.get("seed") if settings.get("seed") is not None else secrets.randbelow(2**32)
+        quality = settings.get("quality", "balanced")
+        cap = min(self.settings.generation_max_side, {"draft": 512, "balanced": 768, "detail": 1024}[quality])
+        work_size = working_size(size, cap)
+        canvas = Image.new("RGB", work_size, (128, 128, 128))
+        full_mask = np.ones((canvas.height, canvas.width), dtype=bool)
+        timings = {}
+        try:
+            progress("new_scene", 5)
+            progress("generation", 40)
+            stage = time.perf_counter()
+            generated = self.generation.generate(canvas, full_mask, None, settings, progress)
+            generation_metadata = dict(self.generation.last_metadata)
+            self.generation.unload()
+            timings["generation"] = round(time.perf_counter()-stage, 3)
+            # These cues describe the generated scene, not an invented source scene.
+            progress("analyzing_new_scene", 82)
+            stage = time.perf_counter()
+            scene = self.segmentation.analyze(generated, checkpoint=lambda: progress("analyzing_new_scene", 84))
+            self.segmentation.unload()
+            timings["segmentation"] = round(time.perf_counter()-stage, 3)
+            progress("new_scene_depth", 88)
+            stage = time.perf_counter()
+            depth = self.depth.analyze(generated)
+            self.depth.unload()
+            timings["depth"] = round(time.perf_counter()-stage, 3)
+            lighting = self.lighting.analyze(generated)
+            key = (generated.size, hashlib.sha256(generated.tobytes()).digest())
+            self._scene_cache[key] = (scene, depth, lighting)
+            while len(self._scene_cache) > 2:
+                self._scene_cache.popitem(last=False)
+            output = generated.resize(size, Image.Resampling.LANCZOS)
+            values = cv2.resize(depth.values, size, interpolation=cv2.INTER_LINEAR)
+            timings["total"] = round(time.perf_counter()-started, 3)
+            progress("finalizing", 95)
+            return PipelineResult(
+                image=output,
+                segmentation=Image.fromarray(np.round(scene.mask*255).astype(np.uint8)).resize(size, Image.Resampling.NEAREST),
+                depth=Image.fromarray(np.round(values*65535).astype(np.uint16)),
+                lighting=lighting.heatmap.resize(size, Image.Resampling.BILINEAR),
+                metadata={"mode": "full_scene", "seed": settings["seed"], "quality": quality,
+                          "source_pixels_used": False, "original_size": list(size), "working_size": list(work_size),
+                          "generation": generation_metadata, "segmentation": scene.metadata,
+                          "depth": depth.metadata, "lighting": lighting.metadata,
+                          "context_scope": "analysis of the newly generated scene",
+                          "quality_gate": "full-frame diffusion; no semantic or photorealism certification",
+                          "timings_seconds": timings},
+            )
+        finally:
+            self.segmentation.unload()
+            self.depth.unload()
+            self.generation.unload()
 
     def run(
         self,
@@ -329,9 +399,13 @@ class ScenePipeline:
         params: dict[str, Any],
         progress: Callable[[str, int], None],
     ) -> PipelineResult:
+        if params.get("mode") == "full_scene":
+            return self.generate_scene(image.size, params, progress)
         started = time.perf_counter()
         original = image.convert("RGB")
-        resized = original.resize(working_size(original.size, self.settings.generation_max_side), Image.Resampling.LANCZOS)
+        quality = params.get("quality", "balanced")
+        max_side = min(self.settings.generation_max_side, {"draft": 512, "balanced": 768, "detail": 1024}[quality])
+        resized = original.resize(working_size(original.size, max_side), Image.Resampling.LANCZOS)
         settings = dict(params)
         if settings.get("seed") is None:
             settings["seed"] = secrets.randbelow(2**32)
@@ -344,20 +418,31 @@ class ScenePipeline:
             return time.perf_counter()
 
         try:
-            stage_start = mark("segmentation", 5)
-            scene = self.segmentation.analyze(resized, checkpoint=lambda: progress("segmentation", 10))
-            self.segmentation.unload()
-            timings["segmentation"] = round(time.perf_counter() - stage_start, 3)
-            stage_start = mark("depth", 20)
-            depth = self.depth.analyze(resized)
-            self.depth.unload()
-            timings["depth"] = round(time.perf_counter() - stage_start, 3)
-            mark("lighting", 30)
-            lighting = self.lighting.analyze(resized)
+            cache_key = (resized.size, hashlib.sha256(resized.tobytes()).digest())
+            cached = self._scene_cache.get(cache_key)
+            if cached is not None:
+                mark("cached_scene_analysis", 30)
+                scene, depth, lighting = cached
+                self._scene_cache.move_to_end(cache_key)
+                timings["segmentation"] = timings["depth"] = 0.0
+            else:
+                stage_start = mark("segmentation", 5)
+                scene = self.segmentation.analyze(resized, checkpoint=lambda: progress("segmentation", 10))
+                self.segmentation.unload()
+                timings["segmentation"] = round(time.perf_counter() - stage_start, 3)
+                stage_start = mark("depth", 20)
+                depth = self.depth.analyze(resized)
+                self.depth.unload()
+                timings["depth"] = round(time.perf_counter() - stage_start, 3)
+                mark("lighting", 30)
+                lighting = self.lighting.analyze(resized)
+                self._scene_cache[cache_key] = (scene, depth, lighting)
+                while len(self._scene_cache) > 2:
+                    self._scene_cache.popitem(last=False)
             protected, support_depth = occlusion_mask(scene, depth.values, region, box)
             edit = region & ~protected
             if edit.sum() < max(16, region.sum() * 0.1):
-                raise ValueError("Placement is obscured by existing foreground; choose a clearer insertion region")
+                raise InferenceInputError("Placement is obscured by existing foreground; choose a clearer insertion region")
             mark("fusion", 35)
             fused = fuse_cues(scene.mask, depth.values, lighting.field)
             stage_start = mark("generation", 40)
@@ -366,34 +451,29 @@ class ScenePipeline:
             self.generation.unload()
             timings["generation"] = round(time.perf_counter() - stage_start, 3)
             mark("object_segmentation", 82)
-            inserted = self.segmentation.analyze(generated, checkpoint=lambda: progress("object_segmentation", 82), box=box)
+            seed_mask, points, labels = foreground_seed(resized, generated, edit, settings["prompt"])
+            inserted = self.segmentation.analyze(generated, checkpoint=lambda: progress("object_segmentation", 82), box=box, points=points, labels=labels)
+            if points:
+                # Color/difference points can land on a reflection or just one
+                # component (e.g. a laptop keyboard). Also propose the full box
+                # without those points; the same containment checks apply.
+                whole = self.segmentation.analyze(generated, checkpoint=lambda: progress("object_segmentation", 82), box=box)
+                inserted.segments.extend(whole.segments)
             self.segmentation.unload()
-            silhouette, silhouette_source = observed_object_mask(resized, generated, edit, inserted, settings["prompt"])
+            silhouette, silhouette_source = select_foreground(resized, generated, edit, inserted, seed_mask)
             if silhouette.sum() < max(16, edit.sum() * 0.005):
-                raise ValueError("No isolated inserted object was detected; refusing to publish a rectangular background repaint")
-            edge_width = 3 if "foreground isolated;" in silhouette_source else 5
-            composite_mask = cv2.dilate(
-                silhouette.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (edge_width, edge_width))
-            ).astype(bool) & edit
+                raise InferenceInputError("No isolated inserted object was detected. Try a different seed, clearer prompt, or larger placement region.")
+            composite_mask = silhouette & edit
             mark("shadows", 86)
-            shadow = create_shadow(
-                resized,
-                silhouette,
-                lighting,
-                opacity=float(settings.get("shadow_opacity", 0.3)),
-                blur=float(settings.get("shadow_blur", 8.0)),
-                protected_mask=protected,
-            )
             mark("blending", 90)
-            blended = blend_region(
-                shadow.image, generated, composite_mask, color_method=str(settings.get("color_method", "none"))
+            output, composite_metadata = composite_object(
+                original, resized, generated, composite_mask, region, protected, depth.values,
+                opacity=float(settings.get("shadow_opacity", 0.3)),
             )
-            output = restore_resolution(original, blended, composite_mask, shadow.alpha, protected)
             # Restore the exact normalized placement boundary at output scale.
             # Nearest-neighbor masks can round a working pixel past this boundary.
             full_region, _ = placement_mask(original.size, placement)
-            full_shadow = cv2.resize(shadow.alpha, original.size, interpolation=cv2.INTER_LINEAR) >= 1 / 255
-            keep = full_region | full_shadow
+            keep = full_region
             output_array = np.asarray(output).copy()
             original_array = np.asarray(original)
             output_array[~keep] = original_array[~keep]
@@ -419,9 +499,13 @@ class ScenePipeline:
                     "insertion_support_inverse_depth": support_depth,
                     "protected_pixels_working": int(protected.sum()),
                     "object_mask_source": silhouette_source,
-                    "object_mask_selection_version": 5,
+                    "object_mask_selection_version": 9,
+                    "quality": quality,
+                    "scene_cache_hit": cached is not None,
+                    "quality_gate": "contained coherent foreground with changed pixels; not semantic or photorealism certification",
                     "composite_pixels_working": int(composite_mask.sum()),
-                    "shadow_model": "image-space contact and planar directional approximation",
+                    "shadow_model": "depth-bounded generated contact shadow",
+                    "compositing": composite_metadata,
                     "modified_pixels": int(np.any(output_array != original_array, axis=2).sum()),
                     "timings_seconds": timings,
                 },

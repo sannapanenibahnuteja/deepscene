@@ -1,8 +1,12 @@
 # DeepScene user manual
 
-DeepScene adds an object described in text to a supplied image. It accepts
-free-form prompts, but output quality varies. This version has no separate visual
-editor: use the command-line client or the interactive API page.
+DeepScene can add an object to a photograph, generate a whole scene from a prompt,
+or path trace an imported 3D object over a photograph. Output quality and scene
+matching vary. For the Windows visual editor, start with
+[Gallery Studio](GALLERY_STUDIO.md). The command-line client and API remain available.
+
+For a whole scene without a photo, choose **Create → Full scene** in the app, or
+run `python scripts/smoke_api.py --mode full_scene --prompt "A sunlit living room with a cream sofa and oak table, architectural photograph" --output new-living-room.png`.
 
 Complete the [setup guide](SETUP_GUIDE.md) first. Keep Docker Desktop and the
 DeepScene services running.

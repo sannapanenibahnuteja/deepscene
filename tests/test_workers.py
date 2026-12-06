@@ -15,6 +15,20 @@ from app.models import AuditLog, Image, Job, Output, User
 from app.workers import tasks
 
 
+def test_invalid_foreground_fails_once_without_retry(worker, monkeypatch):
+    from app.services.errors import InferenceInputError
+
+    def fail(*args):
+        raise InferenceInputError("No isolated inserted object was detected. Try another seed.")
+
+    monkeypatch.setattr(tasks, "_get_pipeline", lambda: SimpleNamespace(run=fail))
+    tasks.process_job.run(worker.job_id)
+    job = read_job(worker)
+    assert job.status == "failed"
+    assert job.attempts == 1
+    assert "another seed" in job.error
+
+
 @pytest.fixture
 def worker(session_factory, storage, monkeypatch):
     monkeypatch.setattr(tasks, "SessionLocal", session_factory)
