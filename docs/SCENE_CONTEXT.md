@@ -1,6 +1,6 @@
 # DeepScene: scene generation and compatibility
 
-Use `dist/DeepScene-Gallery-3.2.exe` after starting Docker Desktop. Keep the project folder in place: the executable is the interface, while Docker runs the cached AI models.
+Use `dist/DeepScene-Gallery-3.2.1.exe` after starting Docker Desktop. Keep the project folder in place: the executable is the interface, while Docker runs the cached AI models.
 
 ## Generate a complete scene
 1. Click **Start backend** and sign in to your local account.

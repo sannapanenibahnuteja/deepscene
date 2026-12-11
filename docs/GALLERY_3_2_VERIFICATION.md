@@ -31,3 +31,11 @@ The old living-room image was correctly flagged for a window on the right when t
 ## Limits
 
 This is a practical quality improvement, not a guarantee of photorealism. Rules are explicit, captions and detections can be wrong, and unknown cases remain unverified. Direction correction makes at most one extra candidate; it never silently mirrors the image or enters a retry loop. General physical reasoning, exact counts and arbitrary spatial relationships remain unsolved.
+
+## Packaging fix: Gallery 3.2.1
+
+The 3.2 executable failed at startup because `desktop/app.py` shadowed the backend `app` package. Version 3.2.1 builds from the root-level `launch_studio.py`, uses explicit `desktop` package imports and removes the ambiguous bare `import app` fallback.
+
+The actual frozen EXE passed its startup test from the Windows temporary directory, outside the source checkout. It created a Tk window and controls, resolved `app` as the backend package and `desktop.app` as the client module, tested both placement directions, opened the compatibility dialog, switched to Full scene and exited without queueing a job. The build script now requires this packaged test to pass. No model or Docker changes are needed for this frontend correction.
+
+Replacement: `dist/DeepScene-Gallery-3.2.1.exe`.

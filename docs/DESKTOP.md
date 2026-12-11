@@ -1,13 +1,13 @@
 # DeepScene for Windows
 
-**Current frontend:** [Gallery Studio instructions and examples](GALLERY_STUDIO.md), executable `dist/DeepScene-Gallery-3.2.exe`. The Studio 2 steps below describe the previous interface; backend setup and offline requirements also apply to Gallery Studio.
+**Current frontend:** [Gallery Studio instructions and examples](GALLERY_STUDIO.md), executable `dist/DeepScene-Gallery-3.2.1.exe`. The Studio 2 steps below describe the previous interface; backend setup and offline requirements also apply to Gallery Studio.
 
 See [Studio 2 verified results and changes](STUDIO_2.md) for the current release.
 
 ## Start in five steps
 
 1. Open Docker Desktop and wait for **Engine running**.
-2. Double-click `C:\Users\banut\deepscene\dist\DeepScene-Gallery-3.2.exe`.
+2. Double-click `C:\Users\banut\deepscene\dist\DeepScene-Gallery-3.2.1.exe`.
 3. Click **Start backend**. Wait for **Backend ready**. Startup can take a minute.
 4. Click **Local account**, then **Create account** the first time. Use an email-shaped address and a password of at least 12 characters. No email is sent; the account exists only in your local database. Use **Sign in** on later launches. Passwords are not saved by the desktop app.
 5. Click **Open scene**, choose a JPEG/PNG/WebP image, drag a rectangle where the object belongs, enter a prompt, and click **Generate scene**. Compare with the original, then **Save image**.
@@ -43,7 +43,7 @@ The EXE is locally built and unsigned. It is not a signed installer or a cloud s
 
 ## Rebuild from source (developer only)
 
-Use Python 3.12 on Windows. Install `desktop/requirements-build.txt` in a virtual environment, then run `./scripts/build_desktop.ps1` in PowerShell. Dependency installation may require internet; building does not download the AI models. The current result is `dist/DeepScene-Gallery-3.2.exe`.
+Use Python 3.12 on Windows. Install `desktop/requirements-build.txt` in a virtual environment, then run `./scripts/build_desktop.ps1` in PowerShell. Dependency installation may require internet; building does not download the AI models. The current result is `dist/DeepScene-Gallery-3.2.1.exe`.
 
 ## Gallery 3.2 additions
 

@@ -8,7 +8,6 @@ import json
 import hashlib
 import subprocess
 from tkinter import simpledialog
-from app.services.scene_advice import advise
 import os
 import sys
 from pathlib import Path
@@ -19,12 +18,14 @@ from tkinter import ttk
 
 from PIL import Image, ImageTk
 
-try:
-    from desktop import app as base
-    from desktop import pathtrace
-except ModuleNotFoundError:
-    import app as base
-    import pathtrace
+# Support direct source execution, while the EXE uses launch_studio.py at
+# the project root. Never import desktop/app.py under the bare name "app".
+if not getattr(sys, "frozen", False) and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.services.scene_advice import advise
+from desktop import app as base
+from desktop import pathtrace
 
 BG, PAPER, PANEL = "#f6f1e8", "#fffcf7", "#eae3d8"
 INK, MUTED, CORAL = "#302d2a", "#756d64", "#ad4937"
@@ -118,7 +119,7 @@ class GalleryStudio(base.Studio):
         self._last_creation_mode = "Add object"
         self._prompt_drafts = {"Add object": EXAMPLES["Coffee break"], "Full scene": SCENE_EXAMPLES["Still life"]}
         super().__init__()
-        self.title("DeepScene — Gallery Studio 3.2")
+        self.title("DeepScene — Gallery Studio 3.2.1")
         width, height = min(1580, self.winfo_screenwidth()-70), min(1050, self.winfo_screenheight()-80)
         self.geometry(f"{width}x{height}+{max(0,(self.winfo_screenwidth()-width)//2)}+20")
         self.minsize(min(1020, width), min(700, height))
@@ -1013,13 +1014,26 @@ class GalleryStudio(base.Studio):
         super().destroy()
 
 
-if __name__ == "__main__":
+def main(image_path=None, self_test_report=None):
     if os.name == "nt":
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
     studio = GalleryStudio()
-    if len(sys.argv) == 2:
-        studio.load_image(sys.argv[1])
+    if self_test_report is not None:
+        studio.withdraw()
+        try:
+            from desktop.verify_package import verify
+            report = verify(studio)
+            Path(self_test_report).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        finally:
+            studio.destroy()
+        return
+    if image_path:
+        studio.load_image(image_path)
     studio.mainloop()
+
+
+if __name__ == "__main__":
+    main(image_path=sys.argv[1] if len(sys.argv) == 2 else None)

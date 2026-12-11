@@ -5,7 +5,7 @@ Celery, SAM2, Depth Anything V2, SDXL depth ControlNet, and RealVisXL inpainting
 The production inference path uses real model weights; it has no synthetic mode.
 
 Windows users: [Gallery Studio quick start and controls](docs/GALLERY_STUDIO.md).
-The native frontend is built as `dist/DeepScene-Gallery-3.2.exe`; it uses the local
+The native frontend is built as `dist/DeepScene-Gallery-3.2.1.exe`; it uses the local
 Docker backend and cached models. It is not a standalone model installer.
 
 Gallery Studio includes object insertion, **Full scene** generation from a prompt

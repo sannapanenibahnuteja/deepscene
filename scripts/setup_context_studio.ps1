@@ -16,7 +16,7 @@ try {
     $composeArgs += @('-f','docker-compose.offline.yml')
     & docker @composeArgs up -d --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Backend startup failed.' }
-    Write-Host 'Ready. Open dist\DeepScene-Gallery-3.2.exe. Cached inference runs offline.'
+    Write-Host 'Ready. Open dist\DeepScene-Gallery-3.2.1.exe. Cached inference runs offline.'
 } finally {
     Pop-Location
 }
