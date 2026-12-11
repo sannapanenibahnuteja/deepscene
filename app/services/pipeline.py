@@ -333,8 +333,8 @@ class ScenePipeline:
     def generate_scene(self, size, params, progress) -> PipelineResult:
         """Generate a whole frame with cached SDXL and analyze the NEW image.
 
-        All pixels are masked and strength is 1. The uploaded image supplies only
-        canvas dimensions; its pixels, depth and lighting never guide generation.
+        A dedicated text-to-image model uses only canvas dimensions and text;
+        uploaded pixels, depth and lighting never guide generation.
         This intentionally bypasses insertion masks and foreground extraction.
         """
         started = time.perf_counter()
@@ -355,6 +355,30 @@ class ScenePipeline:
             generation_metadata = dict(self.generation.last_metadata)
             self.generation.unload()
             timings["generation"] = round(time.perf_counter()-stage, 3)
+            from app.services.spatial import verify
+            progress("checking_directions", 81)
+            spatial = verify(generated, settings["prompt"], self.settings.model_cache_dir)
+            spatial_attempts = [{"seed": settings["seed"], "status": spatial["status"]}]
+            if spatial["status"] == "mismatch":
+                # One bounded second candidate, never a Celery retry loop or an
+                # unreported horizontal flip. Keep whichever satisfies more rules.
+                progress("correcting_directions", 81)
+                retry_settings = {**settings, "seed": (settings["seed"] + 1) % (2**32)}
+                candidate = self.generation.generate(canvas, full_mask, None, retry_settings,
+                    lambda stage, pct: progress("correcting_directions", 81))
+                candidate_meta = dict(self.generation.last_metadata)
+                self.generation.unload()
+                candidate_check = verify(candidate, settings["prompt"], self.settings.model_cache_dir)
+                spatial_attempts.append({"seed": retry_settings["seed"], "status": candidate_check["status"]})
+                def score(check):
+                    # Missing/uncertain objects are not an improvement over a
+                    # detected object on the wrong side.
+                    return sum(c["status"] == "passed" for c in check["checks"])
+                if candidate_check["status"] != "unavailable" and score(candidate_check) > score(spatial):
+                    generated, generation_metadata, spatial = candidate, candidate_meta, candidate_check
+                    settings["seed"] = retry_settings["seed"]
+            spatial["attempts"] = spatial_attempts
+            timings["generation_and_direction_check"] = round(time.perf_counter()-stage, 3)
             # These cues describe the generated scene, not an invented source scene.
             progress("analyzing_new_scene", 82)
             stage = time.perf_counter()
@@ -383,6 +407,7 @@ class ScenePipeline:
                 metadata={"mode": "full_scene", "seed": settings["seed"], "quality": quality,
                           "source_pixels_used": False, "original_size": list(size), "working_size": list(work_size),
                           "generation": generation_metadata, "segmentation": scene.metadata,
+                          "spatial_check": spatial,
                           "depth": depth.metadata, "lighting": lighting.metadata,
                           "context_scope": "analysis of the newly generated scene",
                           "quality_gate": "full-frame diffusion; no semantic or photorealism certification",

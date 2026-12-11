@@ -2,6 +2,13 @@
 from __future__ import annotations
 
 import ctypes
+import base64
+import io
+import json
+import hashlib
+import subprocess
+from tkinter import simpledialog
+from app.services.scene_advice import advise
 import os
 import sys
 from pathlib import Path
@@ -99,6 +106,7 @@ class GalleryStudio(base.Studio):
         self.split = .5
         self.history = []
         self.active_history = None
+        self._caption_cache = {}
         self._thumb_key = None
         self._render_timer = None
         self._gesture = None
@@ -110,7 +118,7 @@ class GalleryStudio(base.Studio):
         self._last_creation_mode = "Add object"
         self._prompt_drafts = {"Add object": EXAMPLES["Coffee break"], "Full scene": SCENE_EXAMPLES["Still life"]}
         super().__init__()
-        self.title("DeepScene — Gallery Studio")
+        self.title("DeepScene — Gallery Studio 3.2")
         width, height = min(1580, self.winfo_screenwidth()-70), min(1050, self.winfo_screenheight()-80)
         self.geometry(f"{width}x{height}+{max(0,(self.winfo_screenwidth()-width)//2)}+20")
         self.minsize(min(1020, width), min(700, height))
@@ -136,7 +144,7 @@ class GalleryStudio(base.Studio):
         style.map("Gallery.TNotebook.Tab", background=[("selected", PAPER)], foreground=[("selected", CORAL)])
         top = tk.Frame(self, bg=BG, padx=26, pady=18)
         top.pack(fill="x")
-        self.label(top, "◈", 27, CORAL).pack(side="left", padx=(0, 10))
+        self.label(top, "â—ˆ", 27, CORAL).pack(side="left", padx=(0, 10))
         brand = tk.Frame(top, bg=BG)
         brand.pack(side="left")
         self.label(brand, "D E E P S C E N E", 13).pack(anchor="w")
@@ -269,6 +277,7 @@ class GalleryStudio(base.Studio):
         row.pack(fill="x")
         self.seed = tk.Entry(row, font=("Segoe UI", 11), relief="flat", bg=BG, fg=INK,
                              highlightthickness=1, highlightbackground=LINE, highlightcolor=CORAL)
+        self.seed.config(validate="key", validatecommand=(self.register(self.validate_seed_text), "%P"))
         self.seed.pack(side="left", fill="x", expand=True, ipady=7)
         self.button(row, "New", lambda: self.seed.delete(0, "end") if not self.busy else None).pack(side="right", padx=(5, 0))
         self.box_text = self.label(form, "", 9, MUTED, justify="left", wraplength=260)
@@ -276,6 +285,16 @@ class GalleryStudio(base.Studio):
         self.placement_help = self.label(form, "Place the bottom of your box on a surface. Leave room around the object for its shadow.", 9, MUTED,
                    wraplength=260, justify="left")
         self.placement_help.pack(anchor="w", pady=(0, 12))
+        placement_row = tk.Frame(form, bg=PAPER)
+        placement_row.pack(fill="x", pady=(0, 8))
+        self.side_buttons = []
+        for side in ("left", "center", "right"):
+            button = self.button(placement_row, side.title(), lambda s=side: self.place_on_side(s))
+            button.config(padx=8, pady=5, font=("Segoe UI", 9))
+            button.pack(side="left", fill="x", expand=True, padx=2)
+            self.side_buttons.append(button)
+        self.generation_notice = self.label(create_actions, "", 10, MUTED, wraplength=290, justify="left")
+        self.generation_notice.pack(anchor="w", pady=(0, 8))
         self.generate = self.button(create_actions, "Generate scene  ↗", self.submit, True)
         self.generate.pack(fill="x", pady=(0, 6))
         actions = tk.Frame(create_actions, bg=PAPER)
@@ -306,6 +325,17 @@ class GalleryStudio(base.Studio):
         if self._render_timer:
             self.after_cancel(self._render_timer)
         self._render_timer = self.after(35, self.render)
+
+    def place_on_side(self, side):
+        if self.busy or self.source is None or self.full_scene_controls():
+            return
+        _, y, width, height = self.placement
+        center = {"left": .25, "center": .5, "right": .75}[side]
+        self.placement = [max(0, min(1-width, center-width/2)), y, width, height]
+        self.view_mode, self.show_original = "original", True
+        self.placement_label()
+        self.render()
+        self.status.config(text=f"Placement moved to your {side}. Adjust its base to the support surface before generating.")
 
     def render(self):
         self._render_timer = None
@@ -507,12 +537,130 @@ class GalleryStudio(base.Studio):
         self.prompt.focus_set()
 
     def submit(self):
-        if self.busy or not self.ready or not self.connected or (self.source is None and self.creation_mode.get() != "Full scene"):
+        if self.busy or self.starting:
+            self.status.config(text="A job or backend startup is already in progress. Please wait.")
             return
+        if not self.ready:
+            self.start_backend()
+            return
+        if not self.connected:
+            self.auth_dialog()
+            return
+        if self.source is None and self.creation_mode.get() != "Full scene":
+            self.open_image()
+            return
+        self.check_scene_context()
+
+    def submit_after_context(self):
         self.view_mode = "original"
         self.active_history = None
         super().submit()
         self.update_context()
+
+    def check_scene_context(self):
+        prompt = self.prompt.get("1.0", "end").strip()
+        if not prompt:
+            base.messagebox.showerror("Prompt needed", "Describe what you want to create.")
+            return
+        if self.creation_mode.get() == "Full scene":
+            self.show_scene_advice(advise(prompt, prompt, "requested scene, not an analyzed photo"))
+            return
+        preview = self.source.copy()
+        preview.thumbnail((512, 512))
+        buffer = io.BytesIO(); preview.save(buffer, format="PNG")
+        key = hashlib.sha256(buffer.getvalue()).hexdigest()
+        if key in self._caption_cache:
+            self.show_scene_advice(advise(prompt, self._caption_cache[key], "cached local photo caption (estimated)"))
+            return
+        payload = json.dumps({"prompt": prompt, "image": base64.b64encode(buffer.getvalue()).decode()})
+        self.busy = True
+        self.status.config(text="Checking scene context locally. No generation job has been queued…")
+        self.update_buttons()
+        def work():
+            if not self.project:
+                raise RuntimeError("Project folder is unavailable.")
+            result = subprocess.run([base.docker_path(), "compose", "exec", "-T", "worker", "python", "scripts/check_context.py"],
+                cwd=self.project, input=payload, text=True, capture_output=True, timeout=120,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            if result.returncode:
+                raise RuntimeError("Scene checker needs the updated worker and cached caption model.")
+            return json.loads(result.stdout.strip().splitlines()[-1])
+        def done(value, error):
+            self.busy = False
+            self.update_buttons()
+            if error or value.get("error"):
+                description = simpledialog.askstring("Describe the scene", "Automatic scene captioning is unavailable. No image was sent online.\nDescribe the actual photo (for example: a classroom with desks and chairs).", parent=self)
+                if not description:
+                    self.status.config(text="Context check cancelled. Nothing queued.")
+                    return
+                value = advise(prompt, description)
+            else:
+                if len(self._caption_cache) >= 4:
+                    self._caption_cache.pop(next(iter(self._caption_cache)))
+                self._caption_cache[key] = value["scene_description"]
+            self.show_scene_advice(value)
+        self.background(work, done)
+
+    def show_scene_advice(self, advice):
+        dialog = tk.Toplevel(self)
+        dialog.title("Scene compatibility")
+        dialog.configure(bg=BG)
+        dialog.geometry("720x700")
+        dialog.transient(self); dialog.grab_set()
+        self.label(dialog, "Check the scene before generating", 18, INK).pack(padx=22, pady=18)
+        self.label(dialog, "Scene description (you can correct this estimate):", 11, MUTED).pack(anchor="w", padx=22)
+        description = tk.Text(dialog, height=3, wrap="word", font=("Segoe UI", 11))
+        description.pack(fill="x", padx=22, pady=8)
+        description.insert("1.0", advice["scene_description"])
+        self.label(dialog, advice["provenance"], 9, MUTED).pack(anchor="w", padx=22)
+        self.label(dialog, advice.get("evidence", ""), 10, MUTED, wraplength=660, justify="left").pack(fill="x", padx=22, pady=8)
+        explanation = self.label(dialog, advice["explanation"], 11, CORAL, wraplength=610, justify="left")
+        explanation.pack(fill="x", padx=22, pady=12)
+        options = tk.Frame(dialog, bg=BG); options.pack(fill="x", padx=22)
+        def choose(item):
+            dialog.destroy()
+            self.creation_mode.set("Full scene")
+            self.change_creation_mode()
+            self.prompt.delete("1.0", "end"); self.prompt.insert("1.0", item["prompt"])
+            self.status.config(text="Suggested background selected. Review the new full-scene prompt, then generate.")
+        def refresh():
+            updated = advise(self.prompt.get("1.0", "end").strip(), description.get("1.0", "end").strip(), "user-confirmed description")
+            explanation.config(text=updated["explanation"])
+            for child in options.winfo_children(): child.destroy()
+            for item in updated["backgrounds"][:3]:
+                self.button(options, "Use background: " + item["label"], lambda v=item: choose(v)).pack(fill="x", pady=3)
+        self.button(dialog, "Recheck description", refresh).pack(padx=22, pady=4)
+        for item in advice["backgrounds"][:3]:
+            self.button(options, "Use background: " + item["label"], lambda v=item: choose(v)).pack(fill="x", pady=3)
+        self.label(dialog, "Background choices create a new full scene and replace the original environment.\nThese are advisory checks, not a guarantee of realism.", 9, MUTED, wraplength=610).pack(padx=22, pady=12)
+        def proceed():
+            dialog.destroy()
+            self.submit_after_context()
+        self.button(dialog, "Continue with my scene", proceed).pack(side="left", padx=22, pady=15)
+        self.button(dialog, "Cancel", dialog.destroy).pack(side="right", padx=22, pady=15)
+
+    def generation_action(self):
+        if self.busy:
+            return "Creating your scene…", "Your job is running. Follow its progress below."
+        if self.starting:
+            return "Starting backend…", "Waiting for local services. Keep Docker Desktop running."
+        if not self.ready:
+            return "Start backend to generate  →", "Step 1: start the local backend. Docker Desktop must be running."
+        if not self.connected:
+            return "Sign in to generate  →", "Step 2: sign in or create a local account. Your credentials stay on this computer."
+        if self.source is None and self.creation_mode.get() != "Full scene":
+            return "Open a scene to continue  →", "Choose a photograph for Add object, or select Full scene to generate without one."
+        return "Generate scene  ↗", "Ready. Describe your scene above. Seed is optional: leave it blank for a new variation."
+
+    def validate_seed_text(self, value):
+        if value == "" or (value.isascii() and value.isdigit() and len(value) <= 10 and int(value) <= 2**32-1):
+            return True
+        notice = "Seed accepts only 0–4294967295, or leave it blank. Put your description in the prompt box above."
+        if hasattr(self, "generation_notice"):
+            self.generation_notice.config(text=notice)
+        if hasattr(self, "status"):
+            self.status.config(text=notice)
+        return False
 
     def full_scene_controls(self):
         return self.creation_mode.get() == "Full scene" and (not hasattr(self, "tabs") or self.tabs.tab(self.tabs.select(), "text") == "Create")
@@ -554,6 +702,9 @@ class GalleryStudio(base.Studio):
             self.draw_history()
             self.update_context()
             self.update_buttons()
+            spatial = ((self.receipt or {}).get("result_metadata") or {}).get("spatial_check") or {}
+            if spatial.get("status") in {"mismatch", "uncertain", "unavailable"}:
+                self.status.config(text="Image generated, but left/right placement is NOT verified. See the context panel before saving.")
 
     def draw_history(self):
         for child in self.history_strip.winfo_children():
@@ -634,7 +785,11 @@ class GalleryStudio(base.Studio):
                            ("WHAT IS ESTIMATED", "The photo is a 2D backdrop. Camera elevation, lighting and support plane need matching. Existing objects in the photo are not 3D occluders. Reflections do not reconstruct the photographed room.")))
         elif meta:
             if meta.get("mode") == "full_scene":
-                blocks.append(("FULL SCENE", "Generated with full-frame SDXL inpainting at strength 1. Depth and lighting below describe the new scene. Use this result as the next scene to add objects."))
+                blocks.append(("FULL SCENE", "Generated with a dedicated RealVisXL V5 text-to-image model. Fine detail uses at least 50 denoising steps. Depth and lighting describe the new scene, not a source photograph."))
+            spatial = meta.get("spatial_check") or {}
+            if spatial:
+                details = "\n".join(c["reason"] for c in spatial.get("checks", [])) or spatial.get("reason", "")
+                blocks.append(("LEFT / RIGHT CHECK: " + spatial.get("status", "unknown").upper(), "Directions use your viewpoint.\n" + details))
             light = meta.get("lighting") or {}
             depth = meta.get("insertion_support_inverse_depth")
             direction = light.get("direction_xy")
@@ -802,11 +957,13 @@ class GalleryStudio(base.Studio):
         if not hasattr(self, "reuse"):
             return
         full = self.creation_mode.get() == "Full scene"
-        self.generate.config(state="normal" if self.ready and self.connected and (self.source is not None or full) and not self.busy else "disabled")
+        action, notice = self.generation_action()
+        self.generate.config(state="disabled" if self.busy or self.starting else "normal", text=action)
+        self.generation_notice.config(text=notice)
         self.mode_picker.config(state="disabled" if self.busy else "readonly")
         self.scene_aspect.config(state="readonly" if full and not self.busy else "disabled")
         self.mode_info.config(text="Create an entire image from your prompt. No photo needed; uploaded photos are ignored." if full else "Add an object to your photograph. Canvas shape follows the photo.")
-        self.placement_help.config(text="Describe the environment, subjects, lighting and camera view. Every pixel will be generated." if full else "Place the bottom of your box on a surface. Leave room around the object for its shadow.")
+        self.placement_help.config(text="Describe the environment, subjects, light and camera. Left/right mean YOUR viewpoint. Fine detail uses 50+ steps." if full else "Place the bottom of your box on a surface. Leave room around the object for its shadow.")
         if full:
             self.box_text.config(text="New canvas: %d × %d pixels" % SCENE_SIZES[self.scene_aspect.get()])
         else:
@@ -823,6 +980,8 @@ class GalleryStudio(base.Studio):
         self.prompt.config(state="disabled" if self.busy else "normal")
         self.seed.config(state="disabled" if self.busy else "normal")
         self.profile.config(state="disabled" if self.busy else "readonly")
+        for button in getattr(self, "side_buttons", []):
+            button.config(state="disabled" if self.busy or full or self.source is None else "normal")
         self.wipe.config(state="normal" if self.result and not self.busy else "disabled")
         for b in self.example_buttons:
             b.config(state="disabled" if self.busy else "normal")
@@ -844,7 +1003,7 @@ class GalleryStudio(base.Studio):
             dots = "." if self.reduced_motion.get() else "."*(1+self._phase%3)
             self.generate.config(text="Creating your scene"+dots if self.busy else "Preparing studio"+dots)
         else:
-            self.generate.config(text="Generate scene  ↗")
+            self.generate.config(text=self.generation_action()[0])
         self.after(480, self.animate)
 
     def destroy(self):

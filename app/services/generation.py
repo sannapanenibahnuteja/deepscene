@@ -37,6 +37,7 @@ class GenerationService:
         self.pipeline: Any = None
         self.controlnet_enabled = False
         self.last_metadata: dict[str, Any] = {}
+        self.scene_generator = None
 
     def load(self, use_controlnet: bool = False) -> None:
         if self.pipeline is not None and self.controlnet_enabled == use_controlnet:
@@ -93,6 +94,13 @@ class GenerationService:
         params: dict[str, Any],
         progress: Callable[[str, int], None],
     ) -> Image.Image:
+        if params.get("mode") == "full_scene":
+            from app.services.scene_generation import SceneGenerationService
+            if self.scene_generator is None:
+                self.scene_generator = SceneGenerationService(self.runtime)
+            result = self.scene_generator.generate(image.size, params, progress)
+            self.last_metadata = dict(self.scene_generator.last_metadata)
+            return result
         import torch
 
         if mask.shape != (image.height, image.width) or not np.any(mask):
@@ -194,6 +202,9 @@ class GenerationService:
         return result.convert("RGB")
 
     def unload(self) -> None:
+        if self.scene_generator is not None:
+            self.scene_generator.unload()
+            self.scene_generator = None
         self.pipeline = None
         self.controlnet_enabled = False
         self.runtime.clear_memory()

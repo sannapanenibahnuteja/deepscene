@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     depth_model_id: str = "depth-anything/Depth-Anything-V2-Small-hf"
     inpaint_model_id: str = "OzzyGT/RealVisXL_V4.0_inpainting"
     inpaint_variant: str | None = "fp16"
+    scene_model_id: str = "SG161222/RealVisXL_V5.0"
+    scene_variant: str | None = "fp16"
     controlnet_model_id: str = "diffusers/controlnet-depth-sdxl-1.0"
     controlnet_variant: str | None = "fp16"
     device: Literal["auto", "cpu", "cuda"] = "auto"

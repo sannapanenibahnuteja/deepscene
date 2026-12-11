@@ -1,0 +1,178 @@
+{
+  "prompt": "A wildlife photograph of a single adult African elephant walking on open savanna near a waterhole, natural body proportions, warm morning light, grasses and acacia trees in the distance, eye-level camera.",
+  "metadata": {
+    "mode": "full_scene",
+    "seed": 123,
+    "quality": "detail",
+    "source_pixels_used": false,
+    "original_size": [
+      1024,
+      768
+    ],
+    "working_size": [
+      1024,
+      768
+    ],
+    "generation": {
+      "mode": "full_scene",
+      "pipeline": "StableDiffusionXLPipeline",
+      "scene_model": "SG161222/RealVisXL_V5.0",
+      "scene_variant": "fp16",
+      "seed": 123,
+      "requested_steps": 50,
+      "denoising_steps": 50,
+      "sampler": "dpmpp_2m_karras",
+      "guidance_scale": 5.0,
+      "inference_size": [
+        1024,
+        768
+      ],
+      "positive_prompt": "A wildlife photograph of a single adult African elephant walking on open savanna near a waterhole, natural body proportions, warm morning light, grasses and acacia trees in the distance, eye-level camera., photograph, natural material textures, coherent perspective, realistic proportions, balanced exposure",
+      "negative_prompt": "illustration, cartoon, CGI, plastic textures, oversaturated, oversharpened, distorted geometry, duplicate objects, watermark, text",
+      "device": "cuda",
+      "dtype": "torch.float16",
+      "source_pixels_used": false,
+      "controlnet_enabled": false
+    },
+    "segmentation": {
+      "count": 9,
+      "segments": [
+        {
+          "score": 0.9873,
+          "area": 47365,
+          "bbox": [
+            0,
+            0,
+            559,
+            101
+          ]
+        },
+        {
+          "score": 0.95312,
+          "area": 82623,
+          "bbox": [
+            552,
+            0,
+            1024,
+            343
+          ]
+        },
+        {
+          "score": 0.94873,
+          "area": 280074,
+          "bbox": [
+            0,
+            211,
+            1024,
+            764
+          ]
+        },
+        {
+          "score": 0.91602,
+          "area": 75432,
+          "bbox": [
+            39,
+            472,
+            881,
+            768
+          ]
+        },
+        {
+          "score": 0.91064,
+          "area": 2450,
+          "bbox": [
+            423,
+            671,
+            531,
+            711
+          ]
+        },
+        {
+          "score": 0.84473,
+          "area": 34371,
+          "bbox": [
+            185,
+            95,
+            407,
+            360
+          ]
+        },
+        {
+          "score": 0.80908,
+          "area": 5827,
+          "bbox": [
+            676,
+            399,
+            824,
+            502
+          ]
+        },
+        {
+          "score": 0.75537,
+          "area": 24267,
+          "bbox": [
+            0,
+            596,
+            192,
+            768
+          ]
+        },
+        {
+          "score": 0.69629,
+          "area": 182124,
+          "bbox": [
+            185,
+            78,
+            716,
+            709
+          ]
+        }
+      ],
+      "model": "facebook/sam2.1-hiera-small",
+      "sampling": "6x6 grid"
+    },
+    "spatial_check": {
+      "status": "not_checked",
+      "checks": [],
+      "reason": "No supported explicit object-on-left/right phrase found. Relative and anatomical directions need manual review.",
+      "attempts": [
+        {
+          "seed": 123,
+          "status": "not_checked"
+        }
+      ]
+    },
+    "depth": {
+      "model": "depth-anything/Depth-Anything-V2-Small-hf",
+      "convention": "relative inverse depth; larger is nearer, not metric distance",
+      "normalization": "clipped 1st to 99th percentile",
+      "png_bits": 16
+    },
+    "lighting": {
+      "direction_xy": [
+        -0.6979828600002481,
+        -0.7161144651142539
+      ],
+      "direction_convention": "toward brighter image region; x right, y down",
+      "ambient_intensity": 0.4349590241909027,
+      "direction_confidence": 0.05462450847071425,
+      "method": "LAB luminance, low-frequency Sobel gradients, RGB illumination field",
+      "limitation": "single-image appearance heuristic, not calibrated 3D light recovery"
+    },
+    "context_scope": "analysis of the newly generated scene",
+    "quality_gate": "full-frame diffusion; no semantic or photorealism certification",
+    "timings_seconds": {
+      "generation": 35.74,
+      "generation_and_direction_check": 35.741,
+      "segmentation": 0.707,
+      "depth": 0.449,
+      "total": 37.105
+    }
+  },
+  "visual_quality_verified": true,
+  "visual_review": {
+    "date": "2026-12-11",
+    "reviewer": "assistant visual inspection",
+    "findings": "Plausible photographic texture, lighting and ground contact. Requested waterhole is not visible. This example does not establish general anatomy or prompt accuracy."
+  }
+}

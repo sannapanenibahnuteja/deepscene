@@ -45,3 +45,22 @@ def test_full_scene_unloads_models_on_failure(settings):
     with pytest.raises(RuntimeError, match="inference failed"):
         pipeline.run(Image.new("RGB", (64, 64)), {"mode": "full_scene", "prompt": "a kitchen"}, lambda *args: None)
     assert set(unloaded) == {"generation", "segmentation", "depth"}
+
+
+def test_direction_retry_is_bounded_and_records_actual_seed(settings, monkeypatch):
+    from app.services import spatial
+    pipeline = ScenePipeline(settings)
+    seeds=[]
+    def generate(image,mask,cues,params,progress):
+        seeds.append(params['seed'])
+        return Image.new('RGB',image.size,'green')
+    pipeline.generation=SimpleNamespace(generate=generate,last_metadata={},unload=lambda:None)
+    pipeline.segmentation=SimpleNamespace(analyze=lambda im,**kw:SimpleNamespace(mask=np.ones((im.height,im.width)),metadata={}),unload=lambda:None)
+    pipeline.depth=SimpleNamespace(analyze=lambda im:SimpleNamespace(values=np.full((im.height,im.width),.5),metadata={}),unload=lambda:None)
+    checks=iter([{'status':'mismatch','checks':[{'status':'mismatch'}]}, {'status':'passed','checks':[{'status':'passed'}]}])
+    monkeypatch.setattr(spatial,'verify',lambda *args:next(checks))
+    result=pipeline.run(Image.new('RGB',(64,64)),{'mode':'full_scene','prompt':'a window on the left','seed':42},lambda *a:None)
+    assert seeds==[42,43]
+    assert result.metadata['seed']==43
+    assert result.metadata['spatial_check']['status']=='passed'
+    assert len(result.metadata['spatial_check']['attempts'])==2

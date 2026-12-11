@@ -1,10 +1,12 @@
 # DeepScene Gallery Studio
 
+**Current executable: `dist/DeepScene-Gallery-3.2.exe`.** Version 3.2 fixes the silent Generate button: the main button now offers **Start backend**, **Sign in**, or **Open a scene** when that step is needed, then becomes **Generate scene**. A visible message above it explains the next step. It is disabled only while startup or a job is in progress. Seed accepts a whole number from 0 to 4294967295, or blank; descriptions belong in the prompt box. If upgrading, save any wanted results and close the older window before using 3.2.
+
 The current Windows interface uses a warm gallery palette: cream, dark ink and coral, with animated hover feedback and a Reduce motion option. **Create** offers **Add object** and **Full scene** using the local AI backend. **3D render** imports real objects and uses Blender Cycles path tracing locally.
 
 ## Generate a whole scene without a photo
 
-1. Open Docker Desktop, launch `dist/DeepScene-Gallery.exe`, click **Start backend**, and sign in to your local account.
+1. Open Docker Desktop, launch `dist/DeepScene-Gallery-3.2.exe`, click **Start backend**, and sign in to your local account.
 2. In **Create**, switch **Add object** to **Full scene**.
 3. Choose **Landscape**, **Square** or **Portrait**. You do not need to upload a photo.
 4. Describe the entire scene: environment, furniture or subjects, materials, lighting and camera view. Choose quality and optionally a seed.
@@ -17,7 +19,7 @@ Example prompts:
 - `A peaceful glass greenhouse with leafy plants, a stone path and a small wooden bench, soft morning sunlight, realistic photograph, no people`
 - `A cozy mountain cabin interior with a stone fireplace, wool armchairs and large windows overlooking a snowy pine forest, warm evening light, realistic architectural photograph`
 
-Full scene uses the cached nine-channel RealVisXL SDXL inpainting model with an entirely white mask, a neutral canvas and strength 1. Source pixels, insertion placement, source depth and source lighting are not used. It bypasses object extraction and compositing, then analyzes depth, segmentation and lighting in the newly generated image. This is full-frame diffusion with the existing model, not an extra downloaded text-to-image checkpoint. Realism, object counts and fine details remain model-dependent. It creates a 2D picture, not an editable 3D environment, and does not apply Cycles path tracing to AI pixels.
+Full scene uses a dedicated four-channel RealVisXL V5 text-to-image model. Fine detail uses at least 50 DPM++ 2M Karras steps; Balanced uses at least 35 and Draft at least 20. Source pixels, insertion placement, source depth and source lighting are not used. It bypasses object extraction and compositing, then analyzes depth, segmentation and lighting in the newly generated image. This is full-frame diffusion with the existing model, not an extra downloaded text-to-image checkpoint. Realism, object counts and fine details remain model-dependent. It creates a 2D picture, not an editable 3D environment, and does not apply Cycles path tracing to AI pixels.
 
 Canvas sizes are 1024×768, 1024×1024 and 768×1024. Draft and Balanced use smaller working resolutions and upscale to the chosen canvas size. Fine detail works up to the configured 1024-pixel limit. Original/result comparison in this mode compares against the blank starting canvas.
 
@@ -33,7 +35,7 @@ Use a new output filename for each test. The smoke script refuses to overwrite a
 
 This mode is installed on this computer and does not need Docker, a local account or an internet connection.
 
-1. Open `C:\Users\banut\deepscene\dist\DeepScene-Gallery.exe` from File Explorer.
+1. Open `C:\Users\banut\deepscene\dist\DeepScene-Gallery-3.2.exe` from File Explorer.
 2. Click **Open scene** and select `C:\Users\banut\deepscene\scenes\kitchen-island-20261124.png`.
 3. Open **3D render**, then click **Sample mug**. It imports the included original GLB mesh. For your own objects, choose **Import GLB**; textures and buffers must be embedded in a self-contained `.glb` file (up to 256 MB, two million vertices).
 4. On **Original**, draw a box on the island. For the verified example, use approximately x=38%, y=52%, width=28%, height=35%. The object is fitted inside this space with room for its shadow.
@@ -55,7 +57,7 @@ The verified local test is `dist/examples/path-traced-mug.png`: OptiX, 1024 × 1
 ## Start and generate
 
 1. Open Docker Desktop and wait for its engine to run.
-2. Open `C:\Users\banut\deepscene\dist\DeepScene-Gallery.exe` in File Explorer. Keep the configured project folder and Docker model/data volumes.
+2. Open `C:\Users\banut\deepscene\dist\DeepScene-Gallery-3.2.exe` in File Explorer. Keep the configured project folder and Docker model/data volumes.
 3. Click **Start backend**, wait for **Backend ready**, then open **Local account** and sign in. First-time users can create a local account with a password of at least 12 characters; no verification email is sent.
 4. Click **Open scene** and select a PNG, JPEG or WebP photo. Try `scenes/kitchen-island-20261124.png` or `photo.jpg` in the project folder.
 5. On **Original**, draw a box around the space the entire object should occupy. Put the bottom of the box on a support surface and leave room for a shadow. Drag inside to move the box, or drag a corner to resize. Arrow keys nudge it when the canvas has focus.
@@ -91,4 +93,8 @@ Leave seed blank for a new variation. A fixed seed is repeatable only with the s
 
 Desktop interaction regressions cover the new and existing interfaces: bounds and resizing, zoom coordinates, original/result comparison, submission and duplicate prevention, cancellation, expired sessions, session history, sequential editing and export. The 3D tests cover operation without Docker/authentication, setting restoration, GLB validation, external-resource rejection, cancellation cleanup and exact background preservation. API/renderer boundaries in unit tests are stubbed; the sample mug above was separately rendered with real Cycles/OptiX. No new AI image-quality benchmark is claimed.
 
-To rebuild, activate a Python 3.12 environment with `desktop/requirements-build.txt`, then run `scripts/build_desktop.ps1`. Output: `dist/DeepScene-Gallery.exe`. The executable is locally built and unsigned.
+To rebuild, activate a Python 3.22 environment with `desktop/requirements-build.txt`, then run `scripts/build_desktop.ps1`. Output: `dist/DeepScene-Gallery-3.2.exe`. The executable is locally built and unsigned.
+
+## Context and direction checks
+
+Before generation, review the local photo caption and compatibility advice. Suggested backgrounds switch to a new full scene. Common explicit viewer-left/right phrases are checked after full-scene generation, with at most one corrective candidate. Inspect warnings in the context panel. For insertion, use the Left / Center / Right buttons or draw the box directly. See [setup, examples and limitations](SCENE_CONTEXT.md).

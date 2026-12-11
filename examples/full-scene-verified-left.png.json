@@ -1,0 +1,379 @@
+{
+  "job_id": "7564ac7d-fd34-4ba4-90bd-c747f9bdd2f5",
+  "sha256": "ebc178fb5030dd83cbace8e9f624187f6a10f4118717e8d66535402fe72c89a2",
+  "params": {
+    "mode": "full_scene",
+    "prompt": "An architectural photograph of a quiet living room, a large window on the left, a cream sofa on the right, oak floor, soft daylight, no people.",
+    "negative_prompt": "",
+    "guidance_scale": 5.0,
+    "steps": 50,
+    "quality": "detail",
+    "sampler": "dpmpp_2m",
+    "seed": 42,
+    "placement": {
+      "x": 0.3,
+      "y": 0.4,
+      "width": 0.4,
+      "height": 0.5
+    },
+    "strength": 1.0,
+    "controlnet_conditioning_scale": 0.0,
+    "shadow_opacity": 0.3,
+    "shadow_blur": 12.0,
+    "color_method": "none"
+  },
+  "metadata": {
+    "mode": "full_scene",
+    "seed": 42,
+    "quality": "detail",
+    "source_pixels_used": false,
+    "original_size": [
+      1024,
+      768
+    ],
+    "working_size": [
+      1024,
+      768
+    ],
+    "generation": {
+      "mode": "full_scene",
+      "pipeline": "StableDiffusionXLPipeline",
+      "scene_model": "SG161222/RealVisXL_V5.0",
+      "scene_variant": "fp16",
+      "seed": 42,
+      "requested_steps": 50,
+      "denoising_steps": 50,
+      "sampler": "dpmpp_2m_karras",
+      "guidance_scale": 5.0,
+      "inference_size": [
+        1024,
+        768
+      ],
+      "positive_prompt": "An architectural photograph of a quiet living room, a large window on the left, a cream sofa on the right, oak floor, soft daylight, no people., photograph, natural material textures, coherent perspective, realistic proportions, balanced exposure. Composition from the viewer's viewpoint: the window occupies the left side of the image; the sofa occupies the right side of the image",
+      "negative_prompt": "illustration, cartoon, CGI, plastic textures, oversaturated, oversharpened, distorted geometry, duplicate objects, watermark, text",
+      "device": "cuda",
+      "dtype": "torch.float16",
+      "source_pixels_used": false,
+      "controlnet_enabled": false
+    },
+    "segmentation": {
+      "count": 24,
+      "segments": [
+        {
+          "score": 0.98779,
+          "area": 163952,
+          "bbox": [
+            0,
+            560,
+            1024,
+            768
+          ]
+        },
+        {
+          "score": 0.98047,
+          "area": 4809,
+          "bbox": [
+            350,
+            412,
+            432,
+            475
+          ]
+        },
+        {
+          "score": 0.97461,
+          "area": 7383,
+          "bbox": [
+            23,
+            422,
+            130,
+            495
+          ]
+        },
+        {
+          "score": 0.97266,
+          "area": 15154,
+          "bbox": [
+            21,
+            91,
+            131,
+            237
+          ]
+        },
+        {
+          "score": 0.97168,
+          "area": 7901,
+          "bbox": [
+            734,
+            111,
+            804,
+            241
+          ]
+        },
+        {
+          "score": 0.96338,
+          "area": 5530,
+          "bbox": [
+            252,
+            414,
+            341,
+            481
+          ]
+        },
+        {
+          "score": 0.95508,
+          "area": 10543,
+          "bbox": [
+            738,
+            253,
+            808,
+            419
+          ]
+        },
+        {
+          "score": 0.94189,
+          "area": 5789,
+          "bbox": [
+            569,
+            422,
+            661,
+            500
+          ]
+        },
+        {
+          "score": 0.93701,
+          "area": 10930,
+          "bbox": [
+            0,
+            535,
+            511,
+            604
+          ]
+        },
+        {
+          "score": 0.93652,
+          "area": 9560,
+          "bbox": [
+            353,
+            123,
+            434,
+            392
+          ]
+        },
+        {
+          "score": 0.93408,
+          "area": 16423,
+          "bbox": [
+            22,
+            248,
+            131,
+            405
+          ]
+        },
+        {
+          "score": 0.92383,
+          "area": 9641,
+          "bbox": [
+            692,
+            412,
+            829,
+            515
+          ]
+        },
+        {
+          "score": 0.91895,
+          "area": 4434,
+          "bbox": [
+            801,
+            433,
+            943,
+            536
+          ]
+        },
+        {
+          "score": 0.90137,
+          "area": 155210,
+          "bbox": [
+            0,
+            0,
+            1024,
+            575
+          ]
+        },
+        {
+          "score": 0.88477,
+          "area": 12236,
+          "bbox": [
+            256,
+            256,
+            430,
+            476
+          ]
+        },
+        {
+          "score": 0.87793,
+          "area": 10492,
+          "bbox": [
+            255,
+            113,
+            343,
+            244
+          ]
+        },
+        {
+          "score": 0.81445,
+          "area": 16383,
+          "bbox": [
+            524,
+            502,
+            813,
+            591
+          ]
+        },
+        {
+          "score": 0.80029,
+          "area": 109184,
+          "bbox": [
+            0,
+            0,
+            695,
+            533
+          ]
+        },
+        {
+          "score": 0.77686,
+          "area": 21381,
+          "bbox": [
+            28,
+            486,
+            463,
+            581
+          ]
+        },
+        {
+          "score": 0.77441,
+          "area": 10791,
+          "bbox": [
+            353,
+            259,
+            433,
+            397
+          ]
+        },
+        {
+          "score": 0.7417,
+          "area": 49785,
+          "bbox": [
+            625,
+            0,
+            1024,
+            404
+          ]
+        },
+        {
+          "score": 0.73779,
+          "area": 51753,
+          "bbox": [
+            513,
+            460,
+            1024,
+            656
+          ]
+        },
+        {
+          "score": 0.69385,
+          "area": 81337,
+          "bbox": [
+            727,
+            43,
+            1024,
+            464
+          ]
+        },
+        {
+          "score": 0.67578,
+          "area": 12989,
+          "bbox": [
+            935,
+            55,
+            1024,
+            218
+          ]
+        }
+      ],
+      "model": "facebook/sam2.1-hiera-small",
+      "sampling": "6x6 grid"
+    },
+    "spatial_check": {
+      "status": "passed",
+      "checks": [
+        {
+          "subject": "window",
+          "side": "left",
+          "status": "passed",
+          "detected_side": "left",
+          "confidence": 0.631787121295929,
+          "box": [
+            0.006563514471054077,
+            0.08474734425544739,
+            0.456161767244339,
+            0.7006529172261556
+          ],
+          "reason": "Requested viewer's left; strongest detection is at the left."
+        },
+        {
+          "subject": "sofa",
+          "side": "right",
+          "status": "passed",
+          "detected_side": "right",
+          "confidence": 0.45460373163223267,
+          "box": [
+            0.4906891882419586,
+            0.5100449323654175,
+            0.996310830116272,
+            0.8670299053192139
+          ],
+          "reason": "Requested viewer's right; strongest detection is at the right."
+        }
+      ],
+      "coordinate_system": "viewer_left_right",
+      "attempts": [
+        {
+          "seed": 42,
+          "status": "passed"
+        }
+      ]
+    },
+    "depth": {
+      "model": "depth-anything/Depth-Anything-V2-Small-hf",
+      "convention": "relative inverse depth; larger is nearer, not metric distance",
+      "normalization": "clipped 1st to 99th percentile",
+      "png_bits": 16
+    },
+    "lighting": {
+      "direction_xy": [
+        0.23463604207004216,
+        0.9720832926049626
+      ],
+      "direction_convention": "toward brighter image region; x right, y down",
+      "ambient_intensity": 0.4919147491455078,
+      "direction_confidence": 0.1196044982673088,
+      "method": "LAB luminance, low-frequency Sobel gradients, RGB illumination field",
+      "limitation": "single-image appearance heuristic, not calibrated 3D light recovery"
+    },
+    "context_scope": "analysis of the newly generated scene",
+    "quality_gate": "full-frame diffusion; no semantic or photorealism certification",
+    "timings_seconds": {
+      "generation": 51.479,
+      "generation_and_direction_check": 53.386,
+      "segmentation": 1.469,
+      "depth": 0.518,
+      "total": 55.73
+    }
+  },
+  "visual_quality_verified": true,
+  "visual_review": {
+    "date": "2026-12-11",
+    "reviewer": "assistant visual inspection",
+    "findings": "Plausible room geometry, materials, exposure and sofa contact. Large window is on viewer left; sofa is on viewer right. Additional windows appear on the right; exact object counts are not verified. API output SHA256 matches the visually inspected network-disabled run."
+  }
+}

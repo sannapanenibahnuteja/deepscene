@@ -21,7 +21,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=["insert", "full_scene"], default="insert")
     parser.add_argument("--size", choices=["1024x768", "1024x1024", "768x1024"], default="1024x768", help="New canvas dimensions for full_scene mode")
     parser.add_argument("--prompt", required=True)
-    parser.add_argument("--url", default="http://localhost:8000")
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--email", default=None)
     parser.add_argument("--password", default=None)
     parser.add_argument("--output", type=Path, default=Path("result.png"))
